@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Discipline Hero - Auto Date Fix</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg: #05070a;
+            --card: #111827;
+            --primary: #3b82f6;
+            --success: #10b981;
+            --weekly: #f59e0b;
+            --monthly: #8b5cf6;
+            --text: #f3f4f6;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+        }
+
+        .dashboard-header { text-align: center; margin-bottom: 25px; }
+
+        .card {
+            background: var(--card);
+            padding: 20px;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+            border: 1px solid #1f2937;
+        }
+
+        .top-layout {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        .today-focus {
+            display: flex;
+            align-items: center;
+            justify-content: space-around;
+            background: linear-gradient(145deg, #111827, #1e293b);
+        }
+
+        .today-chart-box { width: 160px; height: 160px; }
+
+        .input-section { display: flex; flex-direction: column; gap: 10px; }
+
+        input, select, button {
+            padding: 10px;
+            border-radius: 10px;
+            border: 1px solid #374151;
+            background: #1f2937;
+            color: white;
+        }
+
+        button { background: var(--primary); cursor: pointer; border: none; font-weight: bold; }
+
+        .stats-layout {
+            display: grid;
+            grid-template-columns: 1.5fr 1fr;
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        .columns-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 20px;
+            align-items: start;
+        }
+
+        .column-box { display: flex; flex-direction: column; gap: 15px; }
+
+        .column-title {
+            text-align: center;
+            margin: 0 0 10px 0;
+            font-size: 1.1rem;
+            color: #9ca3af;
+        }
+
+        .day-card {
+            background: var(--card);
+            padding: 15px;
+            border-radius: 15px;
+            border-top: 4px solid var(--success);
+        }
+
+        .weekly-card { border-top-color: var(--weekly); }
+        .monthly-card { border-top-color: var(--monthly); }
+
+        .mini-header { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            margin-bottom: 10px;
+        }
+        .mini-pie { width: 45px; height: 45px; }
+
+        .task-list { list-style: none; padding: 0; margin: 0; }
+        .task-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 0;
+            border-bottom: 1px solid #1f2937;
+            font-size: 0.9rem;
+        }
+
+        .completed span { text-decoration: line-through; opacity: 0.5; }
+
+        @media (max-width: 1000px) {
+            .top-layout, .stats-layout, .columns-container { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="dashboard-header">
+    <h1>Discipline Hero ⚡</h1>
+</div>
+
+<div class="top-layout">
+    <div class="card today-focus">
+        <div>
+            <h2 id="todayDateText" style="margin:0">Bugun</h2>
+            <h1 id="todayPercentDisplay" style="font-size: 3rem; color: var(--success); margin: 5px 0;">0%</h1>
+            <p id="todayStatText" style="color: #9ca3af; font-size: 0.8rem; margin:0;">0 tadan 0 tasi bajarildi</p>
+        </div>
+        <div class="today-chart-box">
+            <canvas id="todayBigChart"></canvas>
+        </div>
+    </div>
+
+    <div class="card input-section">
+        <h3 style="margin:0">Yangi reja</h3>
+        <input type="text" id="taskInput" placeholder="Nima reja qildingiz?">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <select id="taskType" onchange="handleTypeChange()">
+                <option value="daily">Kunlik</option>
+                <option value="weekly">Haftalik</option>
+                <option value="monthly">Oylik</option>
+            </select>
+            <input type="date" id="taskDate">
+        </div>
+        <button onclick="addTask()">Qo'shish</button>
+    </div>
+</div>
+
+<div class="stats-layout">
+    <div class="card">
+        <h3 style="margin-top:0">Haftalik progress (Dushanbadan)</h3>
+        <div style="height: 150px;"><canvas id="mainBarChart"></canvas></div>
+    </div>
+    <div class="card" style="display: flex; justify-content: space-around; align-items: center;">
+        <div style="text-align:center">
+            <h4 style="margin:0">Haftalik</h4>
+            <div style="width:80px;height:80px;"><canvas id="weeklyPie"></canvas></div>
+        </div>
+        <div style="text-align:center">
+            <h4 style="margin:0">Oylik</h4>
+            <div style="width:80px;height:80px;"><canvas id="monthlyPie"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<div class="columns-container">
+    <div class="column-box">
+        <h3 class="column-title">Kunlik</h3>
+        <div id="daysGrid" style="display: flex; flex-direction: column; gap: 15px;"></div>
+    </div>
+
+    <div class="column-box">
+        <h3 class="column-title">Haftalik</h3>
+        <div class="day-card weekly-card">
+            <div class="mini-header">
+                <strong>Progress</strong>
+                <div class="mini-pie"><canvas id="mini-weekly-task-pie"></canvas></div>
+            </div>
+            <ul id="weeklyTaskList" class="task-list"></ul>
+        </div>
+    </div>
+
+    <div class="column-box">
+        <h3 class="column-title">Oylik</h3>
+        <div class="day-card monthly-card">
+            <div class="mini-header">
+                <strong>Progress</strong>
+                <div class="mini-pie"><canvas id="mini-monthly-task-pie"></canvas></div>
+            </div>
+            <ul id="monthlyTaskList" class="task-list"></ul>
+        </div>
+    </div>
+</div>
+
+<script>
+    // LocalStorage kalitini yangiladim (tozalash uchun)
+    let tasks = JSON.parse(localStorage.getItem('heroStableTasksV2')) || [];
+    let activeCharts = {};
+
+    // Sanani joriy vaqt bo'yicha olish funksiyasi (UTC muammosini hal qiladi)
+    function getTodayStr() {
+        const now = new Date();
+        const offset = now.getTimezoneOffset();
+        const localDate = new Date(now.getTime() - (offset * 60 * 1000));
+        return localDate.toISOString().split('T')[0];
+    }
+
+    function handleTypeChange() {
+        const type = document.getElementById('taskType').value;
+        const dateInput = document.getElementById('taskDate');
+        dateInput.style.display = (type === 'daily') ? 'block' : 'none';
+        if(type === 'daily') {
+            dateInput.value = getTodayStr();
+        }
+    }
+
+    function addTask() {
+        const text = document.getElementById('taskInput').value;
+        const type = document.getElementById('taskType').value;
+        let date = document.getElementById('taskDate').value;
+        
+        if (!text) return;
+        if (type !== 'daily') {
+            date = type.toUpperCase();
+        } else if (!date) {
+            date = getTodayStr();
+        }
+
+        tasks.push({ id: Date.now(), text, type, date, completed: false });
+        saveAndRender();
+        document.getElementById('taskInput').value = '';
+    }
+
+    function toggleTask(id) {
+        tasks = tasks.map(t => t.id === id ? {...t, completed: !t.completed} : t);
+        saveAndRender();
+    }
+
+    function deleteTask(id) {
+        tasks = tasks.filter(t => t.id !== id);
+        saveAndRender();
+    }
+
+    function saveAndRender() {
+        localStorage.setItem('heroStableTasksV2', JSON.stringify(tasks));
+        render();
+    }
+
+    function render() {
+        Object.values(activeCharts).forEach(c => c.destroy());
+        const daysGrid = document.getElementById('daysGrid');
+        const weeklyList = document.getElementById('weeklyTaskList');
+        const monthlyList = document.getElementById('monthlyTaskList');
+        
+        daysGrid.innerHTML = '';
+        weeklyList.innerHTML = '';
+        monthlyList.innerHTML = '';
+
+        const todayStr = getTodayStr();
+        const groupedDaily = {};
+        const weeklyTasks = [];
+        const monthlyTasks = [];
+
+        tasks.forEach(t => {
+            if(t.type === 'daily') {
+                if(!groupedDaily[t.date]) groupedDaily[t.date] = [];
+                groupedDaily[t.date].push(t);
+            } else if(t.type === 'weekly') weeklyTasks.push(t);
+            else if(t.type === 'monthly') monthlyTasks.push(t);
+        });
+
+        const todayTasks = groupedDaily[todayStr] || [];
+        const tComp = todayTasks.filter(t => t.completed).length;
+        const tTotal = todayTasks.length;
+        drawPie('todayBigChart', tComp, tTotal, '#10b981');
+        document.getElementById('todayPercentDisplay').innerText = (tTotal ? Math.round((tComp/tTotal)*100) : 0) + '%';
+        document.getElementById('todayStatText').innerText = `${tTotal} tadan ${tComp} tasi bajarildi`;
+        document.getElementById('todayDateText').innerText = `Bugun (${todayStr.slice(8,10)}-fev)`;
+
+        Object.keys(groupedDaily).sort().forEach(date => {
+            const dayTasks = groupedDaily[date];
+            const card = document.createElement('div');
+            card.className = 'day-card';
+            if(date === todayStr) card.style.boxShadow = "0 0 15px rgba(16, 185, 129, 0.2)";
+            card.innerHTML = `
+                <div class="mini-header">
+                    <strong>${date === todayStr ? 'Bugun ('+date+')' : date}</strong>
+                    <div class="mini-pie"><canvas id="mini-${date}"></canvas></div>
+                </div>
+                <ul class="task-list">${dayTasks.map(t => createTaskHTML(t)).join('')}</ul>
+            `;
+            daysGrid.appendChild(card);
+            drawPie(`mini-${date}`, dayTasks.filter(t => t.completed).length, dayTasks.length, '#10b981');
+        });
+
+        weeklyTasks.forEach(t => weeklyList.innerHTML += createTaskHTML(t));
+        monthlyTasks.forEach(t => monthlyList.innerHTML += createTaskHTML(t));
+
+        drawPie('mini-weekly-task-pie', weeklyTasks.filter(t => t.completed).length, weeklyTasks.length, '#f59e0b');
+        drawPie('mini-monthly-task-pie', monthlyTasks.filter(t => t.completed).length, monthlyTasks.length, '#8b5cf6');
+
+        updateGlobalCharts(weeklyTasks, monthlyTasks);
+    }
+
+    function createTaskHTML(t) {
+        return `
+            <li class="task-item ${t.completed ? 'completed' : ''}">
+                <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleTask(${t.id})">
+                <span style="flex:1">${t.text}</span>
+                <button onclick="deleteTask(${t.id})" style="background:none; border:none; color:#ef4444; cursor:pointer;">✕</button>
+            </li>`;
+    }
+
+    function drawPie(id, comp, total, color) {
+        const canvas = document.getElementById(id);
+        if(!canvas) return;
+        activeCharts[id] = new Chart(canvas.getContext('2d'), {
+            type: 'doughnut',
+            data: {
+                datasets: [{
+                    data: [comp, (total-comp) || (total===0 ? 1 : 0)],
+                    backgroundColor: [color, '#1f2937'],
+                    borderWidth: 0
+                }]
+            },
+            options: { cutout: '80%', plugins: { legend: { display: false } }, animation: false }
+        });
+    }
+
+    function updateGlobalCharts(wTasks, mTasks) {
+        const daysUz = ["Du", "Se", "Chor", "Pay", "Ju", "Sha", "Ya"];
+        const now = new Date();
+        const todayStr = getTodayStr();
+        
+        let dayOfWeek = now.getDay(); 
+        let diffToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1; 
+        
+        const monday = new Date(now);
+        monday.setDate(now.getDate() - diffToMonday);
+
+        const weekDates = [];
+        const labels = [];
+
+        for (let i = 0; i < 7; i++) {
+            const d = new Date(monday);
+            d.setDate(monday.getDate() + i);
+            const dateStr = d.toISOString().split('T')[0];
+            weekDates.push(dateStr);
+            labels.push(daysUz[i] + " (" + dateStr.slice(8, 10) + ")");
+        }
+
+        const barData = weekDates.map(date => {
+            const dTasks = tasks.filter(t => t.date === date);
+            return dTasks.length ? Math.round((dTasks.filter(t => t.completed).length / dTasks.length) * 100) : 0;
+        });
+
+        activeCharts['mainBarChart'] = new Chart(document.getElementById('mainBarChart').getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{ 
+                    data: barData, 
+                    backgroundColor: (ctx) => weekDates[ctx.dataIndex] === todayStr ? '#10b981' : '#3b82f6', 
+                    borderRadius: 5 
+                }]
+            },
+            options: { 
+                maintainAspectRatio: false, 
+                plugins: { legend: { display: false } }, 
+                scales: { 
+                    y: { beginAtZero: true, max: 100 },
+                    x: { ticks: { font: { size: 10 } } }
+                } 
+            }
+        });
+
+        drawPie('weeklyPie', wTasks.filter(t => t.completed).length, wTasks.length, '#f59e0b');
+        drawPie('monthlyPie', mTasks.filter(t => t.completed).length, mTasks.length, '#8b5cf6');
+    }
+
+    // Birinchi yuklanganda sanani to'g'irlash
+    handleTypeChange();
+    render();
+</script>
+</body>
+</html>
